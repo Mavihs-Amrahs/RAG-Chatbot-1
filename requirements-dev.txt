@@ -1,2 +1,10 @@
-pytest
+fastapi
 httpx
+numpy
+openai
+pydantic
+pypdf
+python-docx
+python-dotenv
+python-multipart
+pytest
