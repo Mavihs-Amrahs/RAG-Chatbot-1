@@ -162,22 +162,33 @@ if st.button("Ask", type="primary"):
                 st.caption(f"Retrieved {data.get('retrieved_chunks', 0)} relevant text chunks.")
                 show_sources(data.get("sources", []))
 
-                if data.get("retrieved_chunks", 0) == 0:
+                if data.get("retrieval_fallback_used"):
+                    st.info(
+                        "This was a broad comparison with few or no matching keywords. "
+                        "The retriever sampled representative passages across each "
+                        "document. For a more precise comparison, name the aspects "
+                        "you want compared."
+                    )
+                elif data.get("retrieved_chunks", 0) == 0:
                     st.warning(
                         "The retriever found no matching text. Try a question using "
-                        "exact terms from the PDF, or check whether the PDF pages "
+                        "specific terms from the PDF, or check whether the PDF pages "
                         "contain selectable text rather than scanned images."
                     )
-                elif data.get("retrieval_debug"):
+                if data.get("retrieval_debug"):
                     with st.expander("Retrieval diagnostics"):
                         for match in data["retrieval_debug"]:
                             page_label = (
                                 f" — Page {match['page']}"
                                 if match.get("page") is not None else ""
                             )
+                            fallback_label = (
+                                " — representative sample"
+                                if match.get("retrieval_fallback") else ""
+                            )
                             st.write(
                                 f"{Path(match['source']).name}{page_label} "
-                                f"— similarity {match['score']:.4f}"
+                                f"— similarity {match['score']:.4f}{fallback_label}"
                             )
             else:
                 st.error(f"Query failed ({response.status_code}): {response.text}")
