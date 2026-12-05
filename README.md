@@ -2,7 +2,7 @@
 
 A multi-document Retrieval-Augmented Generation (RAG) app. Upload PDF, DOCX, or TXT files, ask questions grounded in uploaded content, and receive answers with source/page references.
 
-**Live frontend:** https://bestragchatbot.streamlit.app/  
+**Live frontend:** https://rag-chatbot-1.streamlit.app/  
 **Repository:** https://github.com/Mavihs-Amrahs/RAG-Chatbot-1
 
 ## Features
@@ -58,6 +58,8 @@ Select PDF, DOCX, or TXT files and click **Index Documents**. The FastAPI backen
 
 ![Upload documents and start indexing](docs/screenshots/01-upload-and-index.webp)
 
+*Note: this interface capture predates the free-tier optimization and still displays the earlier FAISS caption. The current free-hosted backend uses TF-IDF retrieval to reduce memory usage.*
+
 ### 2. Review the knowledge base
 
 The Knowledge Base section lists the documents indexed in the current browser session. **Reset Documents** clears that session's temporary index.
@@ -80,7 +82,7 @@ The answer is accompanied by source filenames and page references. These referen
 
 ![Source filenames and page citations for the answer](docs/screenshots/04-source-citations.webp)
 
-*These are example screenshots from a project run using two sample PDFs. The page counts, chunk counts, retrieved content, and latency can vary with the uploaded files and the current deployment.*
+*These are example screenshots from a project run using two sample PDFs. They demonstrate the UI workflow and source presentation; the comparison output was captured before the retrieval engine was changed from FAISS to TF-IDF for free-tier hosting. Page counts, chunk counts, retrieved content, and latency vary with the uploaded files and current deployment.*
 
 ## Run locally
 
