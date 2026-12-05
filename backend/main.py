@@ -111,6 +111,7 @@ async def upload_documents(
 
     new_chunks = []
     new_document_names = []
+    new_document_stats = []
     saved_paths = []
 
     try:
@@ -160,15 +161,30 @@ async def upload_documents(
             for chunk in chunks:
                 chunk["source"] = filename
 
+            pages_total = documents[0].get("page_count") if extension == ".pdf" else None
+            pages_with_text = len(documents) if extension == ".pdf" else None
+            extracted_characters = sum(len(document["text"]) for document in documents)
+
             new_chunks.extend(chunks)
             new_document_names.append(filename)
+            new_document_stats.append({
+                "filename": filename,
+                "pages_total": pages_total,
+                "pages_with_text": pages_with_text,
+                "pages_without_text": (
+                    max(pages_total - pages_with_text, 0)
+                    if pages_total is not None else None
+                ),
+                "extracted_characters": extracted_characters,
+                "chunks_created": len(chunks),
+            })
 
         # Build a replacement index before updating the current session's store.
         # If indexing fails, the session's previous knowledge base remains intact.
         with knowledge_bases_lock:
             existing = knowledge_bases.get(
                 session_id,
-                {"vector_store": None, "chunks": [], "documents": []},
+                {"vector_store": None, "chunks": [], "documents": [], "document_stats": []},
             )
             combined_chunks = existing["chunks"] + new_chunks
             combined_documents = list(existing["documents"])
@@ -177,11 +193,13 @@ async def upload_documents(
                 if filename not in combined_documents:
                     combined_documents.append(filename)
 
+            combined_stats = existing.get("document_stats", []) + new_document_stats
             new_vector_store = create_vector_store(combined_chunks)
             knowledge_bases[session_id] = {
                 "vector_store": new_vector_store,
                 "chunks": combined_chunks,
                 "documents": combined_documents,
+                "document_stats": combined_stats,
             }
 
         return {
@@ -190,6 +208,7 @@ async def upload_documents(
             "chunks_created": len(new_chunks),
             "total_documents": len(combined_documents),
             "total_chunks": len(combined_chunks),
+            "document_stats": new_document_stats,
         }
 
     except HTTPException:
@@ -239,6 +258,17 @@ def query_document(
             "answer": answer,
             "sources": sources,
             "retrieved_chunks": len(results),
+            "retrieval_debug": [
+                {
+                    "source": result["source"],
+                    "page": (
+                        result["page"] + 1
+                        if result["page"] is not None else None
+                    ),
+                    "score": round(float(result["score"]), 4),
+                }
+                for result in results
+            ],
         }
 
     except Exception as exc:
