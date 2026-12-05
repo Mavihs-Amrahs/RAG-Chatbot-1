@@ -26,7 +26,7 @@ GROQ_MODEL_NAME = "openai/gpt-oss-20b"
 CHUNK_SIZE = 500
 CHUNK_OVERLAP = 100
 
-TOP_K = 5
+TOP_K = 8
 COMPARISON_CHUNKS_PER_DOCUMENT = 6
 MAX_TFIDF_FEATURES = 20000
 
@@ -52,6 +52,7 @@ def load_document(file_path):
 
     if extension == ".pdf":
         reader = PdfReader(str(file_path))
+        total_pdf_pages = len(reader.pages)
 
         for page_number, page in enumerate(reader.pages):
             text = (page.extract_text() or "").strip()
@@ -61,6 +62,7 @@ def load_document(file_path):
                     "text": text,
                     "source": str(file_path),
                     "page": page_number,
+                    "page_count": total_pdf_pages,
                 })
 
     elif extension == ".docx":
