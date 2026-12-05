@@ -5,6 +5,9 @@ from rag_pipeline import (
     split_documents,
     is_comparison_question,
     build_sources,
+    create_vector_store,
+    normal_search,
+    comparison_search,
 )
 
 
@@ -71,3 +74,62 @@ def test_build_sources_deduplicates_source_page_pairs():
         {"source": "a.pdf", "page": 1},
         {"source": "b.txt", "page": None},
     ]
+
+
+@pytest.fixture
+def sample_store():
+    chunks = [
+        {
+            "text": "TCP establishes a connection using SYN SYN-ACK and ACK messages with sequence numbers.",
+            "source": "networking.txt",
+            "page": 0,
+        },
+        {
+            "text": "TCP congestion control uses a congestion window to regulate unacknowledged network data.",
+            "source": "networking.txt",
+            "page": 1,
+        },
+        {
+            "text": "Database transactions use ACID properties including atomicity consistency isolation and durability.",
+            "source": "database.txt",
+            "page": 0,
+        },
+        {
+            "text": "B tree indexes keep database keys sorted and support efficient range queries.",
+            "source": "database.txt",
+            "page": 1,
+        },
+    ]
+    return create_vector_store(chunks)
+
+
+def test_tfidf_retrieval_ranks_matching_network_chunk_first(sample_store):
+    results = normal_search(
+        sample_store,
+        "How does TCP establish a connection with SYN and ACK?",
+    )
+
+    assert results
+    assert results[0]["source"] == "networking.txt"
+    assert "SYN" in results[0]["text"]
+
+
+def test_comparison_retrieval_includes_each_relevant_document(sample_store):
+    results = comparison_search(
+        sample_store,
+        "Compare TCP congestion control and database transactions",
+    )
+
+    retrieved_sources = {result["source"] for result in results}
+
+    assert "networking.txt" in retrieved_sources
+    assert "database.txt" in retrieved_sources
+
+
+def test_tfidf_retrieval_returns_no_chunks_for_unrelated_query(sample_store):
+    results = normal_search(
+        sample_store,
+        "What is the capital city of France?",
+    )
+
+    assert results == []
