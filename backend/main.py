@@ -258,6 +258,10 @@ def query_document(
             "answer": answer,
             "sources": sources,
             "retrieved_chunks": len(results),
+            "retrieval_fallback_used": any(
+                result.get("retrieval_fallback", False)
+                for result in results
+            ),
             "retrieval_debug": [
                 {
                     "source": result["source"],
@@ -266,6 +270,7 @@ def query_document(
                         if result["page"] is not None else None
                     ),
                     "score": round(float(result["score"]), 4),
+                    "retrieval_fallback": result.get("retrieval_fallback", False),
                 }
                 for result in results
             ],
