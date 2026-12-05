@@ -27,7 +27,7 @@ st.set_page_config(
 )
 
 st.title("📚 RAG Document Chat")
-st.caption("Multi-document Retrieval-Augmented Generation using FAISS and Groq.")
+st.caption("Multi-document Retrieval-Augmented Generation using TF-IDF retrieval and Groq.")
 
 
 def get_status():
