@@ -5,6 +5,8 @@ import numpy as np
 from dotenv import load_dotenv
 from pypdf import PdfReader
 from docx import Document as DocxDocument
+from sklearn.feature_extraction.text import TfidfVectorizer
+from sklearn.metrics.pairwise import cosine_similarity
 from openai import OpenAI
 
 
@@ -19,7 +21,6 @@ load_dotenv()
 # Configuration
 # ============================================================
 
-EMBEDDING_MODEL_NAME = "all-MiniLM-L6-v2"
 GROQ_MODEL_NAME = "openai/gpt-oss-20b"
 
 CHUNK_SIZE = 500
@@ -27,27 +28,7 @@ CHUNK_OVERLAP = 100
 
 TOP_K = 5
 COMPARISON_CHUNKS_PER_DOCUMENT = 6
-
-
-# ============================================================
-# Local Embedding Model (lazy-loaded on first use)
-# ============================================================
-
-_embedding_model = None
-
-
-def _get_embedding_model():
-    """
-    Load the embedding model once, on first use.
-    This prevents blocking uvicorn startup with a 20-30s model load.
-    """
-    global _embedding_model
-    if _embedding_model is None:
-        # Import heavy ML dependencies only when embedding is first requested.
-        from sentence_transformers import SentenceTransformer
-
-        _embedding_model = SentenceTransformer(EMBEDDING_MODEL_NAME)
-    return _embedding_model
+MAX_TFIDF_FEATURES = 20000
 
 
 # ============================================================
@@ -58,121 +39,61 @@ def load_document(file_path):
     """
     Load PDF, DOCX, or TXT.
 
-    Returns dictionaries containing:
-        text
-        source
-        page
+    Returns dictionaries containing text, source, and page.
     """
 
     file_path = Path(file_path)
 
     if not file_path.exists():
-        raise FileNotFoundError(
-            f"File not found: {file_path}"
-        )
+        raise FileNotFoundError(f"File not found: {file_path}")
 
     extension = file_path.suffix.lower()
-
     documents = []
 
-    # -------------------------
-    # PDF
-    # -------------------------
-
     if extension == ".pdf":
+        reader = PdfReader(str(file_path))
 
-        reader = PdfReader(
-            str(file_path)
-        )
-
-        for page_number, page in enumerate(
-            reader.pages
-        ):
-
-            text = page.extract_text() or ""
-
-            text = text.strip()
+        for page_number, page in enumerate(reader.pages):
+            text = (page.extract_text() or "").strip()
 
             if text:
-
-                documents.append(
-                    {
-                        "text": text,
-                        "source": str(file_path),
-                        "page": page_number
-                    }
-                )
-
-    # -------------------------
-    # DOCX
-    # -------------------------
-
-    elif extension == ".docx":
-
-        document = DocxDocument(
-            str(file_path)
-        )
-
-        paragraphs = []
-
-        for paragraph in document.paragraphs:
-
-            text = paragraph.text.strip()
-
-            if text:
-
-                paragraphs.append(text)
-
-        full_text = "\n".join(
-            paragraphs
-        )
-
-        if full_text:
-
-            documents.append(
-                {
-                    "text": full_text,
-                    "source": str(file_path),
-                    "page": None
-                }
-            )
-
-    # -------------------------
-    # TXT
-    # -------------------------
-
-    elif extension == ".txt":
-
-        with open(
-            file_path,
-            "r",
-            encoding="utf-8"
-        ) as file:
-
-            text = file.read().strip()
-
-        if text:
-
-            documents.append(
-                {
+                documents.append({
                     "text": text,
                     "source": str(file_path),
-                    "page": None
-                }
-            )
+                    "page": page_number,
+                })
+
+    elif extension == ".docx":
+        document = DocxDocument(str(file_path))
+        paragraphs = [
+            paragraph.text.strip()
+            for paragraph in document.paragraphs
+            if paragraph.text.strip()
+        ]
+        full_text = "\n".join(paragraphs)
+
+        if full_text:
+            documents.append({
+                "text": full_text,
+                "source": str(file_path),
+                "page": None,
+            })
+
+    elif extension == ".txt":
+        text = file_path.read_text(encoding="utf-8").strip()
+
+        if text:
+            documents.append({
+                "text": text,
+                "source": str(file_path),
+                "page": None,
+            })
 
     else:
-
-        raise ValueError(
-            "Unsupported file type. "
-            "Use PDF, DOCX, or TXT."
-        )
+        raise ValueError("Unsupported file type. Use PDF, DOCX, or TXT.")
 
     if not documents:
-
-        raise ValueError(
-            f"No readable text found in {file_path.name}"
-        )
+        raise ValueError(f"No readable text found in {file_path.name}")
 
     return documents
 
@@ -184,39 +105,32 @@ def load_document(file_path):
 def split_text(
     text,
     chunk_size=CHUNK_SIZE,
-    chunk_overlap=CHUNK_OVERLAP
+    chunk_overlap=CHUNK_OVERLAP,
 ):
-    """
-    Split text into overlapping chunks.
-    """
+    """Split text into overlapping chunks."""
 
     text = text.strip()
 
     if not text:
-
         return []
 
-    chunks = []
+    if chunk_size <= 0:
+        raise ValueError("chunk_size must be greater than zero")
 
+    if chunk_overlap < 0 or chunk_overlap >= chunk_size:
+        raise ValueError("chunk_overlap must be non-negative and smaller than chunk_size")
+
+    chunks = []
     start = 0
 
     while start < len(text):
-
-        end = min(
-            start + chunk_size,
-            len(text)
-        )
-
+        end = min(start + chunk_size, len(text))
         chunk = text[start:end].strip()
 
         if chunk:
-
-            chunks.append(
-                chunk
-            )
+            chunks.append(chunk)
 
         if end >= len(text):
-
             break
 
         start = end - chunk_overlap
@@ -225,113 +139,86 @@ def split_text(
 
 
 def split_documents(documents):
-    """
-    Create chunks while preserving source metadata.
-    """
+    """Create chunks while preserving source metadata."""
 
     chunks = []
 
     for document in documents:
-
-        text_chunks = split_text(
-            document["text"]
-        )
+        text_chunks = split_text(document["text"])
 
         for text_chunk in text_chunks:
-
-            chunks.append(
-                {
-                    "text": text_chunk,
-                    "source": document["source"],
-                    "page": document["page"]
-                }
-            )
+            chunks.append({
+                "text": text_chunk,
+                "source": document["source"],
+                "page": document["page"],
+            })
 
     if not chunks:
-
-        raise ValueError(
-            "No chunks were created."
-        )
+        raise ValueError("No chunks were created.")
 
     return chunks
 
 
 # ============================================================
-# Embeddings
-# ============================================================
-
-def embed_texts(texts):
-    """
-    Generate normalized local embeddings.
-    """
-
-    model = _get_embedding_model()
-
-    vectors = model.encode(
-        texts,
-        normalize_embeddings=True,
-        convert_to_numpy=True
-    )
-
-    return np.asarray(
-        vectors,
-        dtype="float32"
-    )
-
-
-# ============================================================
-# FAISS Vector Store
+# TF-IDF Retrieval Store
 # ============================================================
 
 def create_vector_store(chunks):
     """
-    Create FAISS index and keep vectors locally
-    so comparison retrieval can be source-aware.
+    Build a lightweight TF-IDF vector space.
+
+    TF-IDF is a sparse lexical retrieval method. It avoids the large
+    PyTorch/Sentence Transformers runtime and is suitable for small
+    free-tier deployments, but it is less effective than semantic
+    embeddings when a query uses different wording from the document.
     """
 
     if not chunks:
+        raise ValueError("Cannot create a retrieval store without chunks.")
 
+    texts = [chunk["text"] for chunk in chunks]
+
+    vectorizer = TfidfVectorizer(
+        stop_words="english",
+        ngram_range=(1, 2),
+        max_features=MAX_TFIDF_FEATURES,
+        sublinear_tf=True,
+    )
+
+    try:
+        matrix = vectorizer.fit_transform(texts)
+    except ValueError as exc:
         raise ValueError(
-            "Cannot create vector store without chunks."
-        )
-
-    texts = [
-        chunk["text"]
-        for chunk in chunks
-    ]
-
-    vectors = embed_texts(
-        texts
-    )
-
-    dimension = vectors.shape[1]
-
-    import faiss
-
-    index = faiss.IndexFlatIP(
-        dimension
-    )
-
-    index.add(
-        vectors
-    )
+            "The uploaded documents do not contain enough searchable text."
+        ) from exc
 
     return {
-        "index": index,
+        "vectorizer": vectorizer,
+        "matrix": matrix,
         "chunks": chunks,
-        "vectors": vectors
     }
 
 
+def _score_chunks(vector_store, question):
+    query_vector = vector_store["vectorizer"].transform([question])
+
+    if query_vector.nnz == 0:
+        return np.zeros(len(vector_store["chunks"]), dtype="float32")
+
+    scores = cosine_similarity(
+        query_vector,
+        vector_store["matrix"],
+    )[0]
+
+    return np.asarray(scores, dtype="float32")
+
+
 # ============================================================
-# Detect comparison questions
+# Detect Comparison Questions
 # ============================================================
 
 def is_comparison_question(question):
-    """
-    Detect whether the user is asking for
-    comparison/shared information across documents.
-    """
+    """Detect whether the user asks for similarities or differences."""
 
     comparison_terms = {
         "common",
@@ -347,7 +234,7 @@ def is_comparison_question(question):
         "overlap",
         "versus",
         "vs",
-        "between"
+        "between",
     }
 
     words = set(
@@ -355,76 +242,47 @@ def is_comparison_question(question):
         .replace("?", " ")
         .replace(",", " ")
         .replace(".", " ")
+        .replace(":", " ")
         .split()
     )
 
-    return bool(
-        words.intersection(
-            comparison_terms
-        )
-    )
+    return bool(words.intersection(comparison_terms))
 
 
 # ============================================================
 # Normal Retrieval
 # ============================================================
 
-def normal_search(
-    vector_store,
-    question,
-    k=TOP_K
-):
-    """
-    Standard global top-k retrieval.
-    """
+def normal_search(vector_store, question, k=TOP_K):
+    """Return the highest-scoring chunks across all uploaded documents."""
 
-    query_vector = embed_texts(
-        [question]
-    )
-
-    total_chunks = (
-        vector_store["index"].ntotal
-    )
-
-    if total_chunks == 0:
-
+    if not question.strip():
         return []
 
-    k = min(
-        k,
-        total_chunks
-    )
+    chunks = vector_store["chunks"]
 
-    scores, indices = (
-        vector_store["index"].search(
-            query_vector,
-            k
-        )
-    )
+    if not chunks:
+        return []
+
+    scores = _score_chunks(vector_store, question)
+    ranked_positions = np.argsort(scores)[::-1][: min(k, len(chunks))]
 
     results = []
 
-    for score, position in zip(
-        scores[0],
-        indices[0]
-    ):
+    for position in ranked_positions:
+        score = float(scores[position])
 
-        if position == -1:
-
+        # Do not send irrelevant zero-overlap chunks to the LLM.
+        if score <= 0:
             continue
 
-        chunk = vector_store[
-            "chunks"
-        ][position]
-
-        results.append(
-            {
-                "text": chunk["text"],
-                "source": chunk["source"],
-                "page": chunk["page"],
-                "score": float(score)
-            }
-        )
+        chunk = chunks[int(position)]
+        results.append({
+            "text": chunk["text"],
+            "source": chunk["source"],
+            "page": chunk["page"],
+            "score": score,
+        })
 
     return results
 
@@ -433,79 +291,50 @@ def normal_search(
 # Document-Aware Comparison Retrieval
 # ============================================================
 
-def comparison_search(
-    vector_store,
-    question
-):
+def comparison_search(vector_store, question):
     """
-    For comparison questions, retrieve the best
-    chunks from EACH source document.
-
-    This prevents a single document from dominating
-    the retrieved context.
+    Retrieve the best matching chunks from each uploaded source document.
+    This reduces the chance that a longer document dominates a comparison.
     """
 
-    query_vector = embed_texts(
-        [question]
-    )[0]
+    if not question.strip():
+        return []
 
-    chunks = vector_store[
-        "chunks"
-    ]
+    chunks = vector_store["chunks"]
 
-    vectors = vector_store[
-        "vectors"
-    ]
+    if not chunks:
+        return []
 
-    # Cosine similarity because vectors are normalized.
-    scores = vectors @ query_vector
-
-    # Group chunk positions by source.
+    scores = _score_chunks(vector_store, question)
     source_positions = {}
 
     for position, chunk in enumerate(chunks):
-
-        source = chunk["source"]
-
-        if source not in source_positions:
-
-            source_positions[source] = []
-
-        source_positions[source].append(
-            position
-        )
+        source_positions.setdefault(chunk["source"], []).append(position)
 
     results = []
 
-    # Retrieve best chunks from every document.
-    for source, positions in (
-        source_positions.items()
-    ):
-
+    for source, positions in source_positions.items():
         ranked_positions = sorted(
             positions,
             key=lambda position: scores[position],
-            reverse=True
+            reverse=True,
         )
 
-        selected_positions = ranked_positions[
-            :COMPARISON_CHUNKS_PER_DOCUMENT
-        ]
+        selected_positions = ranked_positions[:COMPARISON_CHUNKS_PER_DOCUMENT]
 
         for position in selected_positions:
+            score = float(scores[position])
+
+            if score <= 0:
+                continue
 
             chunk = chunks[position]
-
-            results.append(
-                {
-                    "text": chunk["text"],
-                    "source": chunk["source"],
-                    "page": chunk["page"],
-                    "score": float(
-                        scores[position]
-                    )
-                }
-            )
+            results.append({
+                "text": chunk["text"],
+                "source": source,
+                "page": chunk["page"],
+                "score": score,
+            })
 
     return results
 
@@ -518,36 +347,21 @@ def search_documents(
     vector_store,
     question,
     k=TOP_K,
-    force_comparison=False
+    force_comparison=False,
 ):
-    """
-    Use standard retrieval for normal questions
-    and document-aware retrieval for comparison questions.
-    """
+    """Use regular top-k retrieval or source-aware comparison retrieval."""
 
     if not question.strip():
-
-        raise ValueError(
-            "Question cannot be empty."
-        )
+        raise ValueError("Question cannot be empty.")
 
     comparison_requested = (
-        force_comparison or
-        is_comparison_question(question)
+        force_comparison or is_comparison_question(question)
     )
 
     if comparison_requested:
+        return comparison_search(vector_store, question)
 
-        return comparison_search(
-            vector_store,
-            question
-        )
-
-    return normal_search(
-        vector_store,
-        question,
-        k
-    )
+    return normal_search(vector_store, question, k)
 
 
 # ============================================================
@@ -555,38 +369,24 @@ def search_documents(
 # ============================================================
 
 def build_sources(results):
-    """
-    Deduplicate source/page combinations.
-    """
+    """Deduplicate source/page combinations."""
 
     sources = []
-
     seen = set()
 
     for result in results:
-
         source = result["source"]
         page = result["page"]
-
-        key = (
-            source,
-            page
-        )
+        key = (source, page)
 
         if key in seen:
-
             continue
 
-        seen.add(
-            key
-        )
-
-        sources.append(
-            {
-                "source": source,
-                "page": page
-            }
-        )
+        seen.add(key)
+        sources.append({
+            "source": source,
+            "page": page,
+        })
 
     return sources
 
@@ -595,97 +395,57 @@ def build_sources(results):
 # Groq Generation
 # ============================================================
 
-def generate_answer(
-    question,
-    results
-):
-    """
-    Generate answer using only retrieved context.
-    """
+def generate_answer(question, results):
+    """Generate an answer using only the retrieved document context."""
 
     if not results:
+        return "I don't know based on the provided documents."
 
-        return (
-            "I don't know based on the provided documents."
-        )
-
-    comparison = is_comparison_question(
-        question
-    )
+    comparison = is_comparison_question(question)
 
     unique_document_sources = {
         result["source"]
         for result in results
     }
 
-    # --------------------------------------------------------
-    # Safety check for comparisons
-    # --------------------------------------------------------
-
-    if comparison and len(
-        unique_document_sources
-    ) < 2:
-
+    if comparison and len(unique_document_sources) < 2:
         return (
-            "I don't have enough evidence from "
-            "multiple uploaded documents to make "
-            "this comparison."
+            "I don't have enough evidence from multiple uploaded "
+            "documents to make this comparison."
         )
-
-    # --------------------------------------------------------
-    # Build context
-    # --------------------------------------------------------
 
     context_parts = []
 
     for result in results:
-
-        filename = Path(
-            result["source"]
-        ).name
-
+        filename = Path(result["source"]).name
         page = result["page"]
 
         if page is not None:
-
-            source_label = (
-                f"{filename}, Page {page + 1}"
-            )
-
+            source_label = f"{filename}, Page {page + 1}"
         else:
-
             source_label = filename
 
         context_parts.append(
-            f"[SOURCE: {source_label}]\n"
-            f"{result['text']}"
+            f"[SOURCE: {source_label}]\n{result['text']}"
         )
 
-    context = "\n\n".join(
-        context_parts
-    )
-
-    # --------------------------------------------------------
-    # Prompt
-    # --------------------------------------------------------
+    context = "\n\n".join(context_parts)
 
     prompt = f"""
 You are a document question-answering assistant.
 
-Use ONLY the information contained in the
-provided document context.
+Use ONLY the information contained in the provided document context.
 
 Rules:
 1. Never use outside knowledge.
 2. Never invent facts.
-3. Every factual claim must be supported by
-   the supplied context.
+3. Every factual claim must be supported by the supplied context.
 4. If the answer cannot be supported, say:
    "I don't know based on the provided documents."
-5. For comparison questions, explicitly compare
-   information from the different source documents.
-6. Do not claim something is common to both documents
-   unless the context provides evidence from both.
+5. For comparison questions, explicitly compare information from the
+   different source documents.
+6. Do not claim something is common to both documents unless the context
+   provides evidence from both.
 7. Keep the answer concise and factual.
 
 DOCUMENT CONTEXT:
@@ -699,19 +459,14 @@ QUESTION:
 ANSWER:
 """
 
-    api_key = os.getenv(
-        "GROQ_API_KEY"
-    )
+    api_key = os.getenv("GROQ_API_KEY")
 
     if not api_key:
-
-        raise ValueError(
-            "GROQ_API_KEY not found in .env"
-        )
+        raise ValueError("GROQ_API_KEY not found in environment.")
 
     client = OpenAI(
         api_key=api_key,
-        base_url="https://api.groq.com/openai/v1"
+        base_url="https://api.groq.com/openai/v1",
     )
 
     response = client.chat.completions.create(
@@ -719,33 +474,21 @@ ANSWER:
         messages=[
             {
                 "role": "system",
-                "content": (
-                    "Answer strictly from the "
-                    "provided document context."
-                )
+                "content": "Answer strictly from the provided document context.",
             },
             {
                 "role": "user",
-                "content": prompt
-            }
+                "content": prompt,
+            },
         ],
         reasoning_effort="low",
-        max_tokens=500
+        max_tokens=500,
     )
 
-    answer = (
-        response
-        .choices[0]
-        .message
-        .content
-    )
+    answer = response.choices[0].message.content
 
     if not answer:
-
-        return (
-            "I could not generate an answer "
-            "from the provided documents."
-        )
+        return "I could not generate an answer from the provided documents."
 
     return answer.strip()
 
@@ -757,147 +500,42 @@ ANSWER:
 def answer_question(
     vector_store,
     question,
-    force_comparison=False
+    force_comparison=False,
 ):
-    """
-    Complete RAG workflow.
-    """
+    """Run retrieval, grounded generation, and source attribution."""
 
     results = search_documents(
         vector_store,
         question,
-        force_comparison=force_comparison
+        force_comparison=force_comparison,
     )
 
-    answer = generate_answer(
-        question,
-        results
-    )
+    answer = generate_answer(question, results)
+    sources = build_sources(results)
 
-    sources = build_sources(
-        results
-    )
-
-    return (
-        answer,
-        sources,
-        results
-    )
+    return answer, sources, results
 
 
 # ============================================================
-# Multi-document ingestion
+# Multi-document Ingestion
 # ============================================================
 
 def build_vector_store(file_paths):
-    """
-    Load all documents, chunk them,
-    then create one FAISS index.
-    """
+    """Load files, split text, and build one searchable TF-IDF store."""
 
     all_documents = []
     all_chunks = []
 
     for file_path in file_paths:
+        documents = load_document(file_path)
+        chunks = split_documents(documents)
 
-        documents = load_document(
-            file_path
-        )
-
-        chunks = split_documents(
-            documents
-        )
-
-        all_documents.extend(
-            documents
-        )
-
-        all_chunks.extend(
-            chunks
-        )
+        all_documents.extend(documents)
+        all_chunks.extend(chunks)
 
     if not all_chunks:
+        raise ValueError("No content found in uploaded documents.")
 
-        raise ValueError(
-            "No content found in uploaded documents."
-        )
+    vector_store = create_vector_store(all_chunks)
 
-    vector_store = create_vector_store(
-        all_chunks
-    )
-
-    return (
-        vector_store,
-        all_chunks,
-        all_documents
-    )
-
-
-# ============================================================
-# Local Test
-# ============================================================
-
-if __name__ == "__main__":
-
-    print(
-        "Starting local RAG pipeline..."
-    )
-
-    vector_store, chunks, documents = (
-        build_vector_store(
-            ["test.txt"]
-        )
-    )
-
-    print(
-        f"Documents loaded: {len(documents)}"
-    )
-
-    print(
-        f"Chunks created: {len(chunks)}"
-    )
-
-    print(
-        "Vector store created!"
-    )
-
-    question = (
-        "What is FAISS used for?"
-    )
-
-    print(
-        f"\nQuestion: {question}"
-    )
-
-    answer, sources, results = (
-        answer_question(
-            vector_store,
-            question
-        )
-    )
-
-    print("\nANSWER:")
-    print(answer)
-
-    print("\nSOURCES:")
-
-    for source in sources:
-
-        filename = Path(
-            source["source"]
-        ).name
-
-        page = source["page"]
-
-        if page is not None:
-
-            print(
-                f"- {filename} | "
-                f"Page {page + 1}"
-            )
-
-        else:
-
-            print(
-                f"- {filename}"
-            )
+    return vector_store, all_chunks, all_documents
