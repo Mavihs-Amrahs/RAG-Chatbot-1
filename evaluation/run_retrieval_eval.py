@@ -1,6 +1,6 @@
 """Run a reproducible retrieval-only benchmark on a small synthetic corpus.
 
-This measures retrieval/source coverage and local embedding + FAISS query latency.
+This measures retrieval/source coverage and local TF-IDF vectorization + sparse cosine-similarity query latency.
 It does not evaluate Groq answer quality or end-to-end API latency.
 """
 from __future__ import annotations
