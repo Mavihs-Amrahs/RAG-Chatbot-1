@@ -1,0 +1,137 @@
+{
+  "description": "Synthetic labeled retrieval benchmark; intended to verify retrieval, not LLM answer quality.",
+  "cases": [
+    {
+      "id": "N01",
+      "question": "How does TCP establish a connection using SYN and ACK messages?",
+      "expected_sources": [
+        "networking.txt"
+      ]
+    },
+    {
+      "id": "N02",
+      "question": "What is the purpose of TCP congestion control and its congestion window?",
+      "expected_sources": [
+        "networking.txt"
+      ]
+    },
+    {
+      "id": "N03",
+      "question": "How does DNS resolution translate a domain name to an IP address?",
+      "expected_sources": [
+        "networking.txt"
+      ]
+    },
+    {
+      "id": "N04",
+      "question": "What does ARP do on a local network?",
+      "expected_sources": [
+        "networking.txt"
+      ]
+    },
+    {
+      "id": "N05",
+      "question": "Explain packet switching and routing using destination IP prefixes.",
+      "expected_sources": [
+        "networking.txt"
+      ]
+    },
+    {
+      "id": "D01",
+      "question": "How does a B+ tree index make range queries efficient?",
+      "expected_sources": [
+        "database.txt"
+      ]
+    },
+    {
+      "id": "D02",
+      "question": "What is database normalization and why reduce update anomalies?",
+      "expected_sources": [
+        "database.txt"
+      ]
+    },
+    {
+      "id": "D03",
+      "question": "Explain ACID transaction atomicity and durability.",
+      "expected_sources": [
+        "database.txt"
+      ]
+    },
+    {
+      "id": "D04",
+      "question": "What is the difference between a primary key and foreign key?",
+      "expected_sources": [
+        "database.txt"
+      ]
+    },
+    {
+      "id": "D05",
+      "question": "How does a database query planner use an index to avoid a full table scan?",
+      "expected_sources": [
+        "database.txt"
+      ]
+    },
+    {
+      "id": "S01",
+      "question": "How does TLS authenticate a server using certificates?",
+      "expected_sources": [
+        "security.txt"
+      ]
+    },
+    {
+      "id": "S02",
+      "question": "Why should passwords be hashed with a unique salt?",
+      "expected_sources": [
+        "security.txt"
+      ]
+    },
+    {
+      "id": "S03",
+      "question": "What does the principle of least privilege require?",
+      "expected_sources": [
+        "security.txt"
+      ]
+    },
+    {
+      "id": "S04",
+      "question": "How does AES provide symmetric encryption?",
+      "expected_sources": [
+        "security.txt"
+      ]
+    },
+    {
+      "id": "S05",
+      "question": "How does multi-factor authentication reduce account takeover risk?",
+      "expected_sources": [
+        "security.txt"
+      ]
+    },
+    {
+      "id": "C01",
+      "question": "Compare how networking, databases, and application security protect integrity and availability.",
+      "expected_sources": [
+        "networking.txt",
+        "database.txt",
+        "security.txt"
+      ]
+    },
+    {
+      "id": "C02",
+      "question": "What common principles appear across all three documents for controlling access and preventing unauthorized activity?",
+      "expected_sources": [
+        "networking.txt",
+        "database.txt",
+        "security.txt"
+      ]
+    },
+    {
+      "id": "C03",
+      "question": "Compare reliability mechanisms across the networking, database, and security documents.",
+      "expected_sources": [
+        "networking.txt",
+        "database.txt",
+        "security.txt"
+      ]
+    }
+  ]
+}
