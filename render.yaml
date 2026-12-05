@@ -1,0 +1,10 @@
+services:
+  - type: web
+    name: rag-chatbot-api
+    runtime: docker
+    plan: starter
+    dockerfilePath: ./Dockerfile
+    healthCheckPath: /
+    envVars:
+      - key: GROQ_API_KEY
+        sync: false
