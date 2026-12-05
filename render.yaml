@@ -2,7 +2,7 @@ services:
   - type: web
     name: rag-chatbot-api
     runtime: docker
-    plan: standard
+    plan: free
     dockerfilePath: ./Dockerfile
     healthCheckPath: /
     envVars:
