@@ -1,8 +1,12 @@
 venv/
+.venv/
 __pycache__/
+.pytest_cache/
 .env
 uploads/
 *.pyc
 .streamlit/secrets.toml
 .agents/
 .claude/
+.coverage
+htmlcov/
