@@ -48,6 +48,40 @@ flowchart LR
 
 **Retrieval trade-off:** TF-IDF is lightweight and deploys on small free instances, but it is lexical rather than semantic. It can miss relevant passages when the question uses synonyms or wording that does not appear in the documents. The benchmark is included to measure this behavior rather than assume it works well.
 
+## Application walkthrough
+
+The screenshots below show the user-facing workflow, from uploading documents to checking the evidence behind a generated answer. Comparison retrieval is automatic: ask a question such as "compare both documents" or "what do they have in common?"—there is no manual Compare checkbox.
+
+### 1. Upload and index documents
+
+Select PDF, DOCX, or TXT files and click **Index Documents**. The FastAPI backend extracts selectable text, splits it into overlapping chunks, builds the TF-IDF index, and associates each chunk with its source document and page where available.
+
+![Upload documents and start indexing](docs/screenshots/01-upload-and-index.webp)
+
+### 2. Review the knowledge base
+
+The Knowledge Base section lists the documents indexed in the current browser session. **Reset Documents** clears that session's temporary index.
+
+![Documents currently indexed in the knowledge base](docs/screenshots/02-knowledge-base.webp)
+
+### 3. Ask a cross-document question
+
+Enter a natural-language question in the chat. When the wording signals a comparison—such as "compare", "both", "common", or "differences"—the retriever selects relevant chunks from each source document so one longer document is less likely to dominate the comparison.
+
+### 4. Read the comparison answer
+
+The example below shows a side-by-side comparison of two uploaded job descriptions, organized by aspects such as audience and key focus.
+
+![Example answer comparing two uploaded documents](docs/screenshots/03-comparison-answer.webp)
+
+### 5. Verify the sources
+
+The answer is accompanied by source filenames and page references. These references help readers trace statements back to the uploaded PDFs.
+
+![Source filenames and page citations for the answer](docs/screenshots/04-source-citations.webp)
+
+*These are example screenshots from a project run using two sample PDFs. The page counts, chunk counts, retrieved content, and latency can vary with the uploaded files and the current deployment.*
+
 ## Run locally
 
 Requirements: Python 3.10+ and a Groq API key.
@@ -171,6 +205,12 @@ RAG-Chatbot-1/
 ├── .github/workflows/tests.yml
 ├── backend/
 │   └── main.py
+├── docs/
+│   └── screenshots/
+│       ├── 01-upload-and-index.webp
+│       ├── 02-knowledge-base.webp
+│       ├── 03-comparison-answer.webp
+│       └── 04-source-citations.webp
 ├── evaluation/
 │   ├── dataset.json
 │   └── run_retrieval_eval.py
