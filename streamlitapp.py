@@ -115,6 +115,20 @@ if uploaded_files:
                     f"{data.get('chunks_created', 0)} new chunks | "
                     f"{data.get('total_chunks', 0)} total chunks"
                 )
+                for stat in data.get("document_stats", []):
+                    if stat.get("pages_total") is not None:
+                        st.caption(
+                            f"{stat['filename']}: extracted text from "
+                            f"{stat['pages_with_text']} of {stat['pages_total']} PDF pages "
+                            f"({stat['extracted_characters']:,} characters, "
+                            f"{stat['chunks_created']} chunks)."
+                        )
+                        if stat.get("pages_without_text", 0) > 0:
+                            st.warning(
+                                f"{stat['pages_without_text']} pages in "
+                                f"{stat['filename']} yielded no selectable text. "
+                                "They may be scanned/image pages and need OCR."
+                            )
                 st.rerun()
             else:
                 st.error(f"Upload failed ({response.status_code}): {response.text}")
@@ -145,7 +159,26 @@ if st.button("Ask", type="primary"):
                 st.subheader("Answer")
                 st.write(data.get("answer", "No answer returned."))
                 st.subheader("Sources")
+                st.caption(f"Retrieved {data.get('retrieved_chunks', 0)} relevant text chunks.")
                 show_sources(data.get("sources", []))
+
+                if data.get("retrieved_chunks", 0) == 0:
+                    st.warning(
+                        "The retriever found no matching text. Try a question using "
+                        "exact terms from the PDF, or check whether the PDF pages "
+                        "contain selectable text rather than scanned images."
+                    )
+                elif data.get("retrieval_debug"):
+                    with st.expander("Retrieval diagnostics"):
+                        for match in data["retrieval_debug"]:
+                            page_label = (
+                                f" — Page {match['page']}"
+                                if match.get("page") is not None else ""
+                            )
+                            st.write(
+                                f"{Path(match['source']).name}{page_label} "
+                                f"— similarity {match['score']:.4f}"
+                            )
             else:
                 st.error(f"Query failed ({response.status_code}): {response.text}")
         except requests.exceptions.Timeout:
@@ -161,6 +194,13 @@ if documents:
     st.write("Indexed documents:")
     for document in documents:
         st.write(f"📄 {document}")
+    for stat in status_data.get("document_stats", []):
+        if stat.get("pages_total") is not None:
+            st.caption(
+                f"{stat['filename']}: {stat['pages_with_text']}/"
+                f"{stat['pages_total']} pages with text; "
+                f"{stat['chunks_created']} chunks."
+            )
 else:
     st.caption("No documents currently indexed.")
 
