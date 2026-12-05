@@ -12,14 +12,13 @@ def test_split_text_returns_empty_for_blank_input():
     assert split_text("   ") == []
 
 
-def test_split_text_preserves_all_text():
+def test_split_text_preserves_all_text_with_expected_overlap():
     text = "a" * 1200
     chunks = split_text(text, chunk_size=500, chunk_overlap=100)
 
     assert len(chunks) == 3
-    assert "".join(
-        [chunks[0], chunks[1][400:], chunks[2][400:]]
-    ) == text
+    reconstructed = chunks[0] + chunks[1][100:] + chunks[2][100:]
+    assert reconstructed == text
 
 
 def test_split_documents_preserves_source_and_page():
