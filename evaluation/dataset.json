@@ -132,6 +132,57 @@
         "database.txt",
         "security.txt"
       ]
+    },
+    {
+      "id": "N06",
+      "question": "How do TCP sequence numbers and acknowledgements help detect missing or duplicated data?",
+      "expected_sources": [
+        "networking.txt"
+      ]
+    },
+    {
+      "id": "N07",
+      "question": "What does the DNS time-to-live value control in a resolver cache?",
+      "expected_sources": [
+        "networking.txt"
+      ]
+    },
+    {
+      "id": "D06",
+      "question": "What is the downside of adding too many database indexes when rows are inserted or updated?",
+      "expected_sources": [
+        "database.txt"
+      ]
+    },
+    {
+      "id": "D07",
+      "question": "Why does a query planner estimate the cost of alternative execution plans?",
+      "expected_sources": [
+        "database.txt"
+      ]
+    },
+    {
+      "id": "S06",
+      "question": "How does a unique salt make precomputed rainbow-table attacks less useful?",
+      "expected_sources": [
+        "security.txt"
+      ]
+    },
+    {
+      "id": "S07",
+      "question": "Which kind of cryptographic algorithm is AES and how is its key used?",
+      "expected_sources": [
+        "security.txt"
+      ]
+    },
+    {
+      "id": "C04",
+      "question": "Compare how network routing tables, B+ tree indexes, and TLS certificates support routing or trust decisions.",
+      "expected_sources": [
+        "networking.txt",
+        "database.txt",
+        "security.txt"
+      ]
     }
   ]
 }
