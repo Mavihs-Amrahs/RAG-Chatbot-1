@@ -64,6 +64,7 @@ python -m venv .venv
 # macOS / Linux
 source .venv/bin/activate
 
+pip install --index-url https://download.pytorch.org/whl/cpu torch
 pip install -r requirements.txt -r requirements-backend.txt -r requirements-dev.txt
 ```
 
