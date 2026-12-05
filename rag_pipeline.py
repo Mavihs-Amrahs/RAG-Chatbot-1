@@ -322,20 +322,41 @@ def comparison_search(vector_store, question):
             reverse=True,
         )
 
-        selected_positions = ranked_positions[:COMPARISON_CHUNKS_PER_DOCUMENT]
+        # Prefer query-matching chunks. If no terms match this source,
+        # sample chunks across its full length so broad prompts such as
+        # "compare both documents" still provide evidence to the LLM.
+        selected_positions = [
+            position
+            for position in ranked_positions
+            if scores[position] > 0
+        ][:COMPARISON_CHUNKS_PER_DOCUMENT]
+
+        used_fallback = not selected_positions
+
+        if used_fallback:
+            sample_count = min(
+                COMPARISON_CHUNKS_PER_DOCUMENT,
+                len(positions),
+            )
+            sample_indices = np.linspace(
+                0,
+                len(positions) - 1,
+                num=sample_count,
+                dtype=int,
+            )
+            selected_positions = [
+                positions[int(index)]
+                for index in sample_indices
+            ]
 
         for position in selected_positions:
-            score = float(scores[position])
-
-            if score <= 0:
-                continue
-
             chunk = chunks[position]
             results.append({
                 "text": chunk["text"],
                 "source": source,
                 "page": chunk["page"],
-                "score": score,
+                "score": float(scores[position]),
+                "retrieval_fallback": used_fallback,
             })
 
     return results
