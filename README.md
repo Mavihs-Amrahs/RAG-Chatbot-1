@@ -20,23 +20,18 @@ A multi-document Retrieval-Augmented Generation (RAG) application. Upload PDF, D
 
 ## Architecture
 
-```text
-Browser
-  |
-  v
-Streamlit UI
-  |  X-Session-ID header
-  v
-FastAPI API
-  |
-  +--> PDF / DOCX / TXT extraction
-  +--> Chunking with overlap
-  +--> Sentence Transformers embeddings
-  +--> FAISS retrieval
-  +--> Groq LLM answer generation
-  |
-  v
-Answer + source/page references
+```mermaid
+flowchart LR
+    U[User] --> S[Streamlit UI]
+    S -->|HTTPS + session UUID| API[FastAPI backend]
+    API --> EXT[PDF / DOCX / TXT extraction]
+    EXT --> CH[Chunking + source metadata]
+    CH --> EMB[Sentence Transformers]
+    EMB --> IDX[FAISS vector index]
+    IDX --> RET[Normal or comparison retrieval]
+    RET --> LLM[Groq LLM]
+    LLM --> ANS[Answer + source/page citations]
+    ANS --> S
 ```
 
 ## How it works
@@ -146,14 +141,37 @@ Comparison retrieval is automatic based on the wording of the question. There is
 
 ## Deployment
 
-The Streamlit frontend and FastAPI backend are separate services:
+The frontend is already configured for Streamlit Community Cloud. Keep the Streamlit UI and API as separate services.
 
-- Deploy `streamlitapp.py` to Streamlit Community Cloud. Its root `requirements.txt` contains only frontend dependencies.
-- Deploy the Dockerized FastAPI backend using `Dockerfile` and `requirements-backend.txt`.
-- Set `GROQ_API_KEY` as a backend environment variable.
-- Set `API_URL` in Streamlit secrets to the backend's public HTTPS URL.
+### 1. Deploy the FastAPI backend on Render
 
-**Important limitation:** vector indexes and session state are stored in backend memory, and uploaded files are temporary. A backend restart or redeploy clears all sessions. This is suitable for a portfolio demo, not persistent document storage. For a production multi-instance deployment, move session metadata and uploaded files to shared storage and use a persistent vector database or rebuild indexes from durable files.
+The repository includes a `render.yaml` Blueprint and a Dockerfile. The Blueprint selects Render's Standard web-service plan (1 CPU, 2 GB RAM) because the local embedding runtime is too heavy for the 512 MB free/starter plans. Render currently lists this 2 GB plan at about **US$25/month**. See [Render compute plans](https://render.com/docs/compute-plans) and [pricing](https://render.com/pricing).
+
+1. Open [Render](https://dashboard.render.com/) and choose **New → Blueprint**.
+2. Connect the GitHub repository `Mavihs-Amrahs/RAG-Chatbot-1`.
+3. Render reads `render.yaml` and creates the `rag-chatbot-api` service.
+4. In the service's Environment settings, add `GROQ_API_KEY` with your Groq key.
+5. Wait for the Docker deploy to finish. Test the service root URL; it should return the API health message. Open `https://YOUR-API-URL/docs` to check FastAPI's interactive docs.
+
+### 2. Point Streamlit to the API
+
+In Streamlit Community Cloud:
+
+1. Open the app's **Settings → Secrets**.
+2. Add the API's public HTTPS URL:
+
+```toml
+API_URL = "https://YOUR-API-URL"
+```
+
+3. Save and restart/redeploy the Streamlit app if it does not restart automatically.
+4. Upload two non-sensitive sample documents, ask a question, then try a comparison query.
+
+Keep `GROQ_API_KEY` only in the backend service's environment variables. Do not put it in the frontend's Streamlit secrets.
+
+**Lower-cost manual alternative:** AWS Lightsail currently lists a 2 GB Linux/Unix virtual server with public IPv4 for **US$12/month**. It requires you to configure Docker, updates, firewall rules, and HTTPS yourself. [AWS Lightsail pricing](https://aws.amazon.com/lightsail/pricing/).
+
+**Important limitation:** vector indexes and session state are stored in backend memory, and uploaded files are temporary. A backend restart or redeploy clears all sessions. The in-memory session store is suitable for a portfolio demo, not persistent document storage. For a production multi-instance deployment, move session metadata and uploaded files to shared storage and use a persistent vector database or rebuild indexes from durable files.
 
 ## Configuration
 
