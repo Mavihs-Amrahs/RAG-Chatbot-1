@@ -6,6 +6,10 @@ on:
   pull_request:
     branches: [main]
 
+concurrency:
+  group: pytest-${{ github.ref }}
+  cancel-in-progress: true
+
 jobs:
   pytest:
     runs-on: ubuntu-latest
@@ -18,12 +22,12 @@ jobs:
         with:
           python-version: "3.11"
           cache: pip
-          cache-dependency-path: requirements-backend.txt
+          cache-dependency-path: requirements-dev.txt
 
-      - name: Install backend and test dependencies
+      - name: Install test dependencies
         run: |
           python -m pip install --upgrade pip
-          pip install -r requirements-backend.txt -r requirements-dev.txt
+          pip install -r requirements-dev.txt
 
       - name: Run test suite
         run: pytest -q
