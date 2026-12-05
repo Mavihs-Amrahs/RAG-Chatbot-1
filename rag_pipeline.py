@@ -2,13 +2,9 @@ from pathlib import Path
 import os
 
 import numpy as np
-import faiss
-
 from dotenv import load_dotenv
 from pypdf import PdfReader
 from docx import Document as DocxDocument
-
-from sentence_transformers import SentenceTransformer
 from openai import OpenAI
 
 
@@ -47,6 +43,9 @@ def _get_embedding_model():
     """
     global _embedding_model
     if _embedding_model is None:
+        # Import heavy ML dependencies only when embedding is first requested.
+        from sentence_transformers import SentenceTransformer
+
         _embedding_model = SentenceTransformer(EMBEDDING_MODEL_NAME)
     return _embedding_model
 
@@ -306,6 +305,8 @@ def create_vector_store(chunks):
     )
 
     dimension = vectors.shape[1]
+
+    import faiss
 
     index = faiss.IndexFlatIP(
         dimension
