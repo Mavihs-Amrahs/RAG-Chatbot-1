@@ -1,11 +1,24 @@
 from pathlib import Path
 import os
+from uuid import uuid4
 
 import requests
 import streamlit as st
 
 
-API_URL = os.getenv("API_URL", "http://127.0.0.1:8001").rstrip("/")
+# Streamlit Cloud secrets take priority; local development uses environment variables.
+try:
+    API_URL = st.secrets.get("API_URL", os.getenv("API_URL", "http://127.0.0.1:8001"))
+except Exception:
+    API_URL = os.getenv("API_URL", "http://127.0.0.1:8001")
+
+API_URL = API_URL.rstrip("/")
+
+# Each browser session gets a separate knowledge base on the API.
+if "rag_session_id" not in st.session_state:
+    st.session_state.rag_session_id = str(uuid4())
+
+SESSION_HEADERS = {"X-Session-ID": st.session_state.rag_session_id}
 
 st.set_page_config(
     page_title="RAG Document Chat",
@@ -19,7 +32,11 @@ st.caption("Multi-document Retrieval-Augmented Generation using FAISS and Groq."
 
 def get_status():
     try:
-        response = requests.get(f"{API_URL}/status", timeout=10)
+        response = requests.get(
+            f"{API_URL}/status",
+            headers=SESSION_HEADERS,
+            timeout=10,
+        )
         response.raise_for_status()
         return response.json()
     except requests.exceptions.RequestException:
@@ -86,6 +103,7 @@ if uploaded_files:
             with st.spinner("Extracting, chunking and indexing documents..."):
                 response = requests.post(
                     f"{API_URL}/upload",
+                    headers=SESSION_HEADERS,
                     files=multipart_files,
                     timeout=300,
                 )
@@ -117,6 +135,7 @@ if st.button("Ask", type="primary"):
             with st.spinner("Searching documents and generating an answer..."):
                 response = requests.post(
                     f"{API_URL}/query",
+                    headers=SESSION_HEADERS,
                     json={"question": question},
                     timeout=180,
                 )
@@ -147,7 +166,11 @@ else:
 
 if st.button("Reset Documents"):
     try:
-        response = requests.post(f"{API_URL}/reset", timeout=30)
+        response = requests.post(
+            f"{API_URL}/reset",
+            headers=SESSION_HEADERS,
+            timeout=30,
+        )
         if response.ok:
             st.success("Knowledge base reset successfully.")
             st.rerun()
