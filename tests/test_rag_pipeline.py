@@ -133,3 +133,48 @@ def test_tfidf_retrieval_returns_no_chunks_for_unrelated_query(sample_store):
     )
 
     assert results == []
+
+
+
+def test_broad_comparison_falls_back_to_representative_chunks(sample_store):
+    results = comparison_search(
+        sample_store,
+        "compare both documents",
+    )
+
+    retrieved_sources = {result["source"] for result in results}
+
+    assert retrieved_sources == {"networking.txt", "database.txt"}
+    assert results
+    assert all(result.get("retrieval_fallback") is True for result in results)
+
+
+def test_comparison_fallback_spreads_samples_across_long_document():
+    chunks = [
+        {
+            "text": f"Unique section number {index} contains content about item {index}.",
+            "source": "long-report.pdf",
+            "page": index,
+        }
+        for index in range(30)
+    ]
+    chunks.extend([
+        {
+            "text": f"Separate document contains unrelated term {index}.",
+            "source": "second-report.pdf",
+            "page": index,
+        }
+        for index in range(30)
+    ])
+    store = create_vector_store(chunks)
+
+    results = comparison_search(store, "compare both documents")
+    long_report_pages = [
+        result["page"]
+        for result in results
+        if result["source"] == "long-report.pdf"
+    ]
+
+    assert len(long_report_pages) == 6
+    assert long_report_pages[0] == 0
+    assert long_report_pages[-1] == 29
