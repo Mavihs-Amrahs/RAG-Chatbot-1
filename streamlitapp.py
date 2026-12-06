@@ -139,6 +139,46 @@ if uploaded_files:
 
 st.divider()
 st.subheader("Ask a Question")
+
+st.info(
+    "For better answers, ask a focused question. This free-hosted version uses "
+    "TF-IDF keyword retrieval, so broad prompts may not match the wording in your PDFs. "
+    "Mention the document, topic, section, role, or criteria you want to find."
+)
+
+with st.expander("Examples: broad question → better question", expanded=True):
+    st.markdown(
+        """
+        **Instead of:** “Tell me about these documents.”
+
+        **Ask:** “In the Product Engineer Internship JD, what programming languages, "
+        "frameworks, and database skills are required? Include the source page.”
+
+        ---
+
+        **Instead of:** “Compare both documents.”
+
+        **Ask:** “Compare the Software Engineer and Product Engineer JDs on required "
+        "technical skills, responsibilities, eligibility, and work model. List common "
+        "requirements and differences, with source pages.”
+
+        ---
+
+        **Instead of:** “What are the requirements?”
+
+        **Ask:** “What degree, branch, graduation year, and minimum experience are "
+        "required for the Software Engineer role?”
+
+        ---
+        
+        **Tips**
+        - Use exact words or job titles that appear in the PDFs.
+        - Ask about one topic or a small set of related criteria at a time.
+        - For comparisons, name the aspects you want compared.
+        - If a PDF is scanned, its pages may need OCR before text search can find them.
+        """
+    )
+
 question = st.text_input("Ask something about your uploaded documents:")
 
 if st.button("Ask", type="primary"):
