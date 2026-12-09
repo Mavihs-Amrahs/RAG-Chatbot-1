@@ -1,4 +1,4 @@
-:80 {
+shivam-ragchatbot.duckdns.org {
     encode zstd gzip
     reverse_proxy frontend:8501
 }
