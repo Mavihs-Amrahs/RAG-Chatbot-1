@@ -15,7 +15,7 @@ from rag_pipeline import (
 
 app = FastAPI(
     title="RAG Document Chat API",
-    description="Multi-document RAG backend using FAISS and Groq",
+    description="Multi-document RAG backend using TF-IDF retrieval and Groq",
     version="1.1.0",
 )
 
@@ -82,6 +82,7 @@ def status(x_session_id: str | None = Header(default=None)):
         "documents": kb["documents"],
         "document_count": len(kb["documents"]),
         "chunk_count": len(kb["chunks"]),
+        "document_stats": kb.get("document_stats", []),
     }
 
 
