@@ -79,6 +79,8 @@ uploaded_files = st.file_uploader(
     "Choose PDF, DOCX, or TXT files",
     type=["pdf", "docx", "txt"],
     accept_multiple_files=True,
+    max_upload_size=10,
+    help="Maximum 10 MB per file. Upload up to five files per request.",
 )
 
 if uploaded_files:
