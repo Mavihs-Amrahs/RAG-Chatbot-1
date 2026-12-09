@@ -5,6 +5,12 @@ from uuid import uuid4
 import requests
 import streamlit as st
 
+st.set_page_config(
+    page_title="RAG Document Chat",
+    page_icon="📚",
+    layout="centered",
+)
+
 
 # Streamlit Cloud secrets take priority; local development uses environment variables.
 try:
@@ -19,12 +25,6 @@ if "rag_session_id" not in st.session_state:
     st.session_state.rag_session_id = str(uuid4())
 
 SESSION_HEADERS = {"X-Session-ID": st.session_state.rag_session_id}
-
-st.set_page_config(
-    page_title="RAG Document Chat",
-    page_icon="📚",
-    layout="centered",
-)
 
 st.title("📚 RAG Document Chat")
 st.caption("Multi-document Retrieval-Augmented Generation using TF-IDF retrieval and Groq.")
